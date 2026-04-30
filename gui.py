@@ -26,6 +26,7 @@ class MinesweeperGUI:
         self._create_status_bar()
         self._create_board()
         self._update_status_bar()
+        self.root.resizable(True, True)
     
     def _create_menu(self):
         menubar = tk.Menu(self.root)
@@ -61,6 +62,16 @@ class MinesweeperGUI:
         )
         self.mine_count_label.pack(side=tk.LEFT, padx=10, pady=5)
         
+        self.difficulty_label = tk.Label(
+            self.status_frame,
+            text="🎯 难度: 初级",
+            font=("Arial", 12, "bold"),
+            width=12,
+            relief=tk.SUNKEN,
+            bd=1
+        )
+        self.difficulty_label.pack(side=tk.LEFT, padx=10, pady=5)
+        
         self.timer_label = tk.Label(
             self.status_frame,
             text="⏱️ 时间: 000",
@@ -82,18 +93,36 @@ class MinesweeperGUI:
         self.status_label.pack(side=tk.LEFT, padx=10, pady=5)
     
     def _create_board(self):
-        if hasattr(self, 'board_frame'):
-            self.board_frame.destroy()
+        if hasattr(self, 'board_container'):
+            self.board_container.destroy()
         
-        self.board_frame = tk.Frame(self.root, relief=tk.SUNKEN, bd=3)
-        self.board_frame.pack(padx=WINDOW_PADDING, pady=WINDOW_PADDING)
+        self.board_container = tk.Frame(self.root)
+        self.board_container.pack(padx=WINDOW_PADDING, pady=WINDOW_PADDING, fill=tk.BOTH, expand=True)
+        
+        self.canvas = tk.Canvas(self.board_container)
+        self.scrollbar_y = tk.Scrollbar(self.board_container, orient=tk.VERTICAL, command=self.canvas.yview)
+        self.scrollbar_x = tk.Scrollbar(self.board_container, orient=tk.HORIZONTAL, command=self.canvas.xview)
+        
+        self.scrollable_frame = tk.Frame(self.canvas)
+        
+        self.scrollable_frame.bind(
+            "<Configure>",
+            lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        )
+        
+        self.canvas.create_window((0, 0), window=self.scrollable_frame, anchor="nw")
+        self.canvas.configure(yscrollcommand=self.scrollbar_y.set, xscrollcommand=self.scrollbar_x.set)
+        
+        self.scrollbar_y.pack(side=tk.RIGHT, fill=tk.Y)
+        self.scrollbar_x.pack(side=tk.BOTTOM, fill=tk.X)
+        self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         
         self.buttons = []
         for row in range(self.game.rows):
             row_buttons = []
             for col in range(self.game.cols):
                 btn = tk.Button(
-                    self.board_frame,
+                    self.scrollable_frame,
                     width=2,
                     height=1,
                     font=("Arial", 10, "bold"),
@@ -110,8 +139,21 @@ class MinesweeperGUI:
         self._update_window_size()
     
     def _update_window_size(self):
-        width = self.game.cols * (CELL_SIZE // 2) + WINDOW_PADDING * 2
-        height = self.game.rows * (CELL_SIZE // 2) + 100 + WINDOW_PADDING * 2
+        btn_width = 30
+        btn_height = 30
+        
+        board_width = self.game.cols * btn_width + 40
+        board_height = self.game.rows * btn_height + 150
+        
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+        
+        max_width = int(screen_width * 0.9)
+        max_height = int(screen_height * 0.9)
+        
+        width = min(board_width, max_width)
+        height = min(board_height, max_height)
+        
         self.root.geometry(f"{width}x{height}")
     
     def _update_board(self):
@@ -140,6 +182,9 @@ class MinesweeperGUI:
     
     def _update_status_bar(self):
         self.mine_count_label.config(text=f"💣 剩余: {self.game.get_mine_count():03d}")
+        
+        difficulty_name = DIFFICULTY_CONFIG[self.game.difficulty]['name']
+        self.difficulty_label.config(text=f"🎯 {difficulty_name}")
         
         elapsed = self.timer.get_elapsed_time()
         self.timer_label.config(text=f"⏱️ 时间: {elapsed:03d}")
