@@ -4,9 +4,10 @@ from config import DIFFICULTY_CONFIG, CELL_SIZE, WINDOW_PADDING
 from timer import GameTimer
 
 class MinesweeperGUI:
-    def __init__(self, root, game):
+    def __init__(self, root, game, return_to_menu_callback=None):
         self.root = root
         self.game = game
+        self.return_to_menu_callback = return_to_menu_callback
         self.timer = GameTimer()
         self.buttons = []
         
@@ -27,6 +28,7 @@ class MinesweeperGUI:
         self._create_board()
         self._update_status_bar()
         self.root.resizable(True, True)
+        self.root.title("扫雷游戏 - 游戏中")
     
     def _create_menu(self):
         menubar = tk.Menu(self.root)
@@ -43,6 +45,11 @@ class MinesweeperGUI:
         
         game_menu.add_cascade(label="难度选择", menu=difficulty_menu)
         game_menu.add_separator()
+        
+        if self.return_to_menu_callback:
+            game_menu.add_command(label="返回主菜单", command=self._return_to_main_menu)
+            game_menu.add_separator()
+        
         game_menu.add_command(label="退出", command=self.root.quit)
         
         menubar.add_cascade(label="游戏", menu=game_menu)
@@ -212,10 +219,93 @@ class MinesweeperGUI:
         
         if self.game.is_game_over():
             self.timer.stop()
-            messagebox.showinfo("游戏结束", "很遗憾，你踩到地雷了！")
+            self._show_game_over_dialog(False)
         elif self.game.is_game_won():
             self.timer.stop()
-            messagebox.showinfo("恭喜获胜", f"恭喜你完成了游戏！用时：{self.timer.get_elapsed_time()}秒")
+            self._show_game_over_dialog(True)
+    
+    def _show_game_over_dialog(self, is_won):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("游戏结束")
+        dialog.resizable(False, False)
+        
+        if is_won:
+            message = f"🎉 恭喜你获胜！\n\n用时：{self.timer.get_elapsed_time()} 秒"
+            bg_color = "#E8F5E9"
+        else:
+            message = "💣 很遗憾，你踩到地雷了！\n\n游戏结束"
+            bg_color = "#FFEBEE"
+        
+        dialog.configure(bg=bg_color)
+        
+        label = tk.Label(
+            dialog,
+            text=message,
+            font=("Arial", 14),
+            bg=bg_color,
+            pady=20,
+            padx=30
+        )
+        label.pack()
+        
+        button_frame = tk.Frame(dialog, bg=bg_color, pady=15)
+        button_frame.pack()
+        
+        if self.return_to_menu_callback:
+            menu_btn = tk.Button(
+                button_frame,
+                text="返回主菜单",
+                font=("Arial", 12),
+                width=12,
+                bg="#2196F3",
+                fg="white",
+                command=lambda: self._return_to_main_menu_from_dialog(dialog)
+            )
+            menu_btn.pack(side=tk.LEFT, padx=10)
+        
+        new_game_btn = tk.Button(
+            button_frame,
+            text="再来一局",
+            font=("Arial", 12),
+            width=12,
+            bg="#4CAF50",
+            fg="white",
+            command=lambda: self._new_game_from_dialog(dialog)
+        )
+        new_game_btn.pack(side=tk.LEFT, padx=10)
+        
+        quit_btn = tk.Button(
+            button_frame,
+            text="退出游戏",
+            font=("Arial", 12),
+            width=12,
+            bg="#f44336",
+            fg="white",
+            command=self.root.quit
+        )
+        quit_btn.pack(side=tk.LEFT, padx=10)
+        
+        dialog.transient(self.root)
+        dialog.grab_set()
+        
+        screen_width = dialog.winfo_screenwidth()
+        screen_height = dialog.winfo_screenheight()
+        x = (screen_width - 350) // 2
+        y = (screen_height - 200) // 2
+        dialog.geometry(f"350x200+{x}+{y}")
+    
+    def _new_game_from_dialog(self, dialog):
+        dialog.destroy()
+        self._new_game()
+    
+    def _return_to_main_menu_from_dialog(self, dialog):
+        dialog.destroy()
+        self._return_to_main_menu()
+    
+    def _return_to_main_menu(self):
+        if self.return_to_menu_callback:
+            self.timer.reset()
+            self.return_to_menu_callback(self.root)
     
     def _right_click(self, row, col):
         if self.game.is_game_over() or self.game.is_game_won():
