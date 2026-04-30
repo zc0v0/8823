@@ -4,12 +4,13 @@ from config import DIFFICULTY_CONFIG
 from timer import GameTimer
 
 class MinesweeperGUI:
-    def __init__(self, root, game):
+    def __init__(self, root, game, return_to_menu_callback=None):
         self.root = root
         self.game = game
         self.timer = GameTimer()
         self.buttons = []
         self.current_difficulty = game.difficulty
+        self.return_to_menu_callback = return_to_menu_callback
         
         self.number_colors = {
             0: '#000000',
@@ -53,12 +54,18 @@ class MinesweeperGUI:
         
         game_menu.add_cascade(label="难度选择", menu=difficulty_menu)
         game_menu.add_separator()
+        
+        if self.return_to_menu_callback:
+            game_menu.add_command(label="返回主菜单", command=self._return_to_menu)
+            game_menu.add_separator()
+        
         game_menu.add_command(label="退出", command=self.root.quit)
         
         menubar.add_cascade(label="游戏", menu=game_menu)
         self.root.config(menu=menubar)
         
         self.root.bind('<F2>', lambda e: self._new_game())
+        self.root.bind('<Escape>', lambda e: self._return_to_menu() if self.return_to_menu_callback else None)
     
     def _create_header(self):
         self.header_frame = tk.Frame(self.root, bg='#C0C0C0', relief=tk.SUNKEN, bd=3)
@@ -86,6 +93,17 @@ class MinesweeperGUI:
             command=self._new_game
         )
         self.restart_btn.pack(side=tk.LEFT, padx=20, pady=10)
+        
+        self.menu_btn = tk.Button(
+            self.header_frame,
+            text="🏠",
+            font=("Arial", 16),
+            width=3,
+            relief=tk.RAISED,
+            bd=3,
+            command=self._return_to_menu
+        )
+        self.menu_btn.pack(side=tk.LEFT, padx=5, pady=10)
         
         self.timer_frame = tk.Frame(self.header_frame, bg='#000000', relief=tk.SUNKEN, bd=2)
         self.timer_frame.pack(side=tk.RIGHT, padx=10, pady=10)
@@ -215,11 +233,11 @@ class MinesweeperGUI:
         if self.game.is_game_over():
             self.timer.stop()
             self._reveal_incorrect_flags()
-            messagebox.showinfo("游戏结束", "💥 很遗憾，你踩到地雷了！\n点击重新开始按钮再试一次。")
+            self._show_game_over_dialog(won=False)
         elif self.game.is_game_won():
             self.timer.stop()
             self._flag_all_remaining()
-            messagebox.showinfo("🎉 恭喜获胜！", f"恭喜你完成了游戏！\n用时：{self.timer.get_elapsed_time()} 秒")
+            self._show_game_over_dialog(won=True)
     
     def _right_click(self, row, col):
         if self.game.is_game_over() or self.game.is_game_won():
@@ -268,11 +286,11 @@ class MinesweeperGUI:
             if self.game.is_game_over():
                 self.timer.stop()
                 self._reveal_incorrect_flags()
-                messagebox.showinfo("游戏结束", "💥 很遗憾，你踩到地雷了！")
+                self._show_game_over_dialog(won=False)
             elif self.game.is_game_won():
                 self.timer.stop()
                 self._flag_all_remaining()
-                messagebox.showinfo("🎉 恭喜获胜！", f"恭喜你完成了游戏！\n用时：{self.timer.get_elapsed_time()} 秒")
+                self._show_game_over_dialog(won=True)
     
     def _reveal_incorrect_flags(self):
         for row in range(self.game.rows):
@@ -290,6 +308,59 @@ class MinesweeperGUI:
         self.game.mine_count = 0
         self._update_board()
         self._update_status()
+    
+    def _show_game_over_dialog(self, won):
+        if won:
+            title = "🎉 恭喜获胜！"
+            message = f"恭喜你完成了游戏！\n用时：{self.timer.get_elapsed_time()} 秒\n\n你想做什么？"
+        else:
+            title = "💥 游戏结束"
+            message = f"很遗憾，你踩到地雷了！\n用时：{self.timer.get_elapsed_time()} 秒\n\n你想做什么？"
+        
+        dialog = tk.Toplevel(self.root)
+        dialog.title(title)
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        
+        label = tk.Label(dialog, text=message, font=("Arial", 12), padx=20, pady=20)
+        label.pack()
+        
+        btn_frame = tk.Frame(dialog)
+        btn_frame.pack(pady=10)
+        
+        new_game_btn = tk.Button(
+            btn_frame,
+            text="🔄 再来一局",
+            font=("Arial", 11, "bold"),
+            width=12,
+            command=lambda: [dialog.destroy(), self._new_game()]
+        )
+        new_game_btn.pack(side=tk.LEFT, padx=10)
+        
+        if self.return_to_menu_callback:
+            menu_btn = tk.Button(
+                btn_frame,
+                text="🏠 返回主菜单",
+                font=("Arial", 11, "bold"),
+                width=12,
+                command=lambda: [dialog.destroy(), self._return_to_menu()]
+            )
+            menu_btn.pack(side=tk.LEFT, padx=10)
+        
+        quit_btn = tk.Button(
+            btn_frame,
+            text="🚪 退出游戏",
+            font=("Arial", 11, "bold"),
+            width=12,
+            command=lambda: [dialog.destroy(), self.root.quit()]
+        )
+        quit_btn.pack(side=tk.LEFT, padx=10)
+        
+        dialog.update_idletasks()
+        x = self.root.winfo_x() + (self.root.winfo_width() - dialog.winfo_width()) // 2
+        y = self.root.winfo_y() + (self.root.winfo_height() - dialog.winfo_height()) // 2
+        dialog.geometry(f'+{x}+{y}')
     
     def _start_timer_update(self):
         if self.timer.is_running():
@@ -313,3 +384,10 @@ class MinesweeperGUI:
             self._update_status()
             self.root.update_idletasks()
             self._center_window()
+    
+    def _return_to_menu(self):
+        if self.return_to_menu_callback:
+            self.timer.stop()
+            self.root.unbind('<F2>')
+            self.root.unbind('<Escape>')
+            self.return_to_menu_callback()
